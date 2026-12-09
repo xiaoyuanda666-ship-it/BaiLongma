@@ -114,6 +114,11 @@ export const DEEPSEEK_MODELS = [
 
 export const MINIMAX_MODELS = [
   {
+    id: 'MiniMax-M4',
+    label: 'MiniMax-M4',
+    deprecated: false,
+  },
+  {
     id: 'MiniMax-M2.7',
     label: 'MiniMax-M2.7',
     deprecated: false,
