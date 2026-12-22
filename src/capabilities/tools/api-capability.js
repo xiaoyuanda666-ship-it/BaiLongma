@@ -203,17 +203,18 @@ function runCapabilityProgram(slot, args = {}, context = {}, { apiKey = '' } = {
     const stdout = []
     const stderr = []
     let settled = false
+    let abortHandler = null
     const timer = setTimeout(() => {
       if (settled) return
-      settled = true
       try { child.kill() } catch {}
-      reject(new Error(`capability program timed out after ${timeoutMs}ms`))
+      finish(reject, new Error(`capability program timed out after ${timeoutMs}ms`))
     }, timeoutMs)
 
     const finish = (fn, value) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
+      if (abortHandler) context.signal?.removeEventListener('abort', abortHandler)
       fn(value)
     }
 
@@ -223,10 +224,11 @@ function runCapabilityProgram(slot, args = {}, context = {}, { apiKey = '' } = {
         finish(reject, new Error('aborted'))
         return
       }
-      context.signal.addEventListener('abort', () => {
+      abortHandler = () => {
         try { child.kill() } catch {}
         finish(reject, new Error('aborted'))
-      }, { once: true })
+      }
+      context.signal.addEventListener('abort', abortHandler, { once: true })
     }
 
     child.stdout?.on('data', d => stdout.push(Buffer.from(d)))

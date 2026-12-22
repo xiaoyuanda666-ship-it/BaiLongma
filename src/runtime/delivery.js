@@ -7,10 +7,14 @@ import {
   markConversationOpenQuestion,
   updateConversationDeliveryStatus,
   findUnansweredDeliveredOutbound,
+  findActiveSendGrantForDelivery,
+  insertOutboundAudit,
+  finalizeOutboundAudit,
 } from '../db.js'
 import { emitEvent } from './events.js'
 import { dispatchSocialMessage } from '../social/dispatch.js'
-import { lookupReplyTarget, normalizeChannel, suggestProactiveChannel, isVoiceChannel } from '../identity.js'
+import { lookupReplyTarget, normalizeChannel, suggestProactiveChannel, isVoiceChannel, PRIMARY_USER_ID, PUBLIC_CHANNELS } from '../identity.js'
+import { isPersonAgentModeEnabled, isPersonAgentAutoSendEnabled } from '../person-agent/config.js'
 import { sanitizeAssistantReplyForDelivery } from './markers.js'
 import { persistChatMediaPath } from '../chat-media.js'
 
@@ -306,20 +310,121 @@ function resolveDeliveryTarget(resolvedId, channelPref, context = {}) {
   }
 }
 
+function currentConversationTargets(context = {}) {
+  const targets = new Set()
+  const current = normalizeConversationPartyId(context.currentTargetId || PRIMARY_USER_ID)
+  if (current) targets.add(current)
+  const external = normalizeConversationPartyId(context.currentExternalPartyId || '')
+  if (external) targets.add(external)
+  return targets
+}
+
+function inferChannelFromExternalTarget(targetId = '') {
+  const raw = String(targetId || '').toLowerCase()
+  if (raw.startsWith('wechat:clawbot:') || raw.startsWith('wechat:official:')) return 'WECHAT'
+  if (raw.startsWith('discord:')) return 'DISCORD'
+  if (raw.startsWith('feishu:')) return 'FEISHU'
+  if (raw.startsWith('wecom:webhook:')) return 'WECOM'
+  return ''
+}
+
+function normalizeWhitelistChannel(value) {
+  if (!value) return ''
+  const normalized = normalizeChannel(value)
+  if (!normalized || normalized === 'SYSTEM' || normalized === 'AUTO') return ''
+  return PUBLIC_CHANNELS.includes(normalized) ? normalized : ''
+}
+
+function resolveWhitelistChannel({ channel, context = {}, delivery, resolvedId }) {
+  const requested = String(channel || 'AUTO').trim().toUpperCase()
+  if (requested && requested !== 'AUTO') {
+    return normalizeWhitelistChannel(requested)
+  }
+  const fromExternal = normalizeWhitelistChannel(inferChannelFromExternalTarget(delivery?.externalTargetId || ''))
+  if (fromExternal) return fromExternal
+  if (!delivery?.error && delivery?.deliveryChannel) {
+    const normalized = normalizeWhitelistChannel(delivery.deliveryChannel)
+    if (normalized) return normalized
+  }
+  const fromResolved = normalizeWhitelistChannel(inferChannelFromExternalTarget(resolvedId))
+  if (fromResolved) return fromResolved
+  return normalizeWhitelistChannel(context.currentChannel)
+}
+
+function resolveAutoSendGrant({ resolvedId, delivery, channel, context = {} }) {
+  if (context.autonomous !== true || context.confirmedByUser === true) return null
+  if (!isPersonAgentModeEnabled() || !isPersonAgentAutoSendEnabled()) return null
+  const effectiveChannel = resolveWhitelistChannel({ channel, context, delivery, resolvedId })
+  const targetIds = [resolvedId, delivery?.externalTargetId].filter(Boolean)
+  return findActiveSendGrantForDelivery({ targetIds, channel: effectiveChannel })
+}
+
+function writeAuditSafe(fn) {
+  try {
+    return fn()
+  } catch (error) {
+    console.warn(`[audit] outbound audit write failed: ${error?.message || error}`)
+    return null
+  }
+}
+
+function finalizeAuditSafe(auditId, patch) {
+  if (!auditId) return
+  writeAuditSafe(() => finalizeOutboundAudit(auditId, patch))
+}
+
+function externalMessageIdFromResult(result) {
+  return String(result?.messageId || result?.id || '').trim()
+}
+
 // send_message：投递到指定渠道（本地 SSE 或外部平台），并写入 conversations 表
 export async function deliverMessage({ target_id, content = '', channel = 'AUTO', image_path, media_path }, context = {}) {
   if (!target_id) return makeDeliveryFailure({ error: 'missing_target_id', reason: 'No target_id was provided.' })
 
   const resolvedId = normalizeConversationPartyId(target_id)
+  const delivery = resolveDeliveryTarget(resolvedId, channel, context)
+  const requestedChannel = String(channel || 'AUTO').toUpperCase()
+  // Phase 4: an explicit person+channel grant allows autonomous sends while
+  // the default-off auto-send switch is enabled. Interactive sends never use
+  // this bypass; they still go through the Phase 3 confirmation gate.
+  const autoSendGrant = resolveAutoSendGrant({
+    resolvedId,
+    delivery,
+    channel,
+    context,
+  })
+  const autoSendChannel = autoSendGrant?.channel || ''
+
   if (context.autonomous === true) {
     const allowed = new Set(
       (Array.isArray(context.allowedTargetIds) ? context.allowedTargetIds : [])
         .map(id => normalizeConversationPartyId(id))
         .filter(Boolean)
     )
-    if (!allowed.has(resolvedId)) {
+    if (!allowed.has(resolvedId) && !autoSendGrant) {
       return `错误：自主心跳无权联系未出现在当前可见上下文中的目标 ${resolvedId}`
     }
+  }
+  // Person Agent Phase 3 confirmation gate: a message to someone other than
+  // the current conversation target must be drafted and confirmed by the user
+  // in the Brain UI. Confirmed drafts re-enter this function with an explicit
+  // `confirmedByUser` context flag and proceed through the normal chain.
+  if (
+    context.confirmedByUser !== true
+    && isPersonAgentModeEnabled()
+    && !currentConversationTargets(context).has(resolvedId)
+    && !autoSendGrant
+  ) {
+    return JSON.stringify({
+      ok: false,
+      tool: 'send_message',
+      delivered: false,
+      requires_confirmation: true,
+      target_id: resolvedId,
+      channel: String(channel || 'AUTO').toUpperCase(),
+      error: 'confirmation_required',
+      reason: `Message to ${resolvedId} was NOT sent. Person Agent mode requires user confirmation before messaging someone outside the current conversation. Call draft_message to queue the text for the user's Brain UI pending-confirmation area; do not retry send_message automatically.`,
+    })
   }
   const cleanedContent = content == null ? '' : sanitizeAssistantReplyForDelivery(content)
   const media = prepareOutboundMedia({ image_path, media_path })
@@ -327,11 +432,32 @@ export async function deliverMessage({ target_id, content = '', channel = 'AUTO'
   if (!cleanedContent && !media) return makeDeliveryFailure({ targetId: resolvedId, error: 'missing_content', reason: 'No message content or media was provided.' })
   const outboundContent = formatOutboundConversationContent(cleanedContent, media)
 
-  const delivery = resolveDeliveryTarget(resolvedId, channel, context)
-  const requestedChannel = String(channel || 'AUTO').toUpperCase()
+  // Phase 4 audit: records each post-gate delivery attempt that passed basic
+  // content/media validation, then is finalized with the terminal outcome.
+  const auditMode = context.confirmedByUser === true
+    ? 'confirmed'
+    : (autoSendGrant ? 'whitelisted_auto' : 'interactive')
+  const auditPersonId = context.personId || autoSendGrant?.personId || null
+  const auditChannel = delivery.deliveryChannel
+    || autoSendChannel
+    || inferChannelFromExternalTarget(delivery.externalTargetId || resolvedId)
+    || requestedChannel
+  const auditId = writeAuditSafe(() => insertOutboundAudit({
+    targetId: resolvedId,
+    externalTargetId: delivery.externalTargetId || '',
+    personId: auditPersonId,
+    channel: auditChannel,
+    content: outboundContent,
+    mode: auditMode,
+    grantId: autoSendGrant?.id || null,
+    draftId: context.confirmationDraftId || null,
+    status: 'pending',
+  })?.id) || null
+
   if (delivery.error) {
     const previousFailure = getRecentOutboundFailure({ toId: resolvedId, channel: requestedChannel, externalTargetId: '', content: outboundContent })
     if (previousFailure) {
+      finalizeAuditSafe(auditId, { status: 'failed', error: `previous_delivery_failure: ${previousFailure.reason}` })
       return makeDeliveryFailure({
         targetId: resolvedId, channel: requestedChannel, skipped: 'repeated_failed_outbound', error: 'previous_delivery_failure',
         reason: `The identical message was already blocked by a delivery failure: ${previousFailure.reason}. Diagnose or repair routing before retrying.`,
@@ -339,6 +465,7 @@ export async function deliverMessage({ target_id, content = '', channel = 'AUTO'
       })
     }
     recordOutboundFailure({ toId: resolvedId, channel: requestedChannel, externalTargetId: '', content: outboundContent, reason: delivery.error })
+    finalizeAuditSafe(auditId, { status: 'failed', error: delivery.error })
     return makeDeliveryFailure({ targetId: resolvedId, channel: requestedChannel, error: 'delivery_route_unavailable', reason: delivery.error })
   }
   // The local TUI renders persisted /media/chat Markdown directly. Other
@@ -346,6 +473,7 @@ export async function deliverMessage({ target_id, content = '', channel = 'AUTO'
   // that is available through WeChat ClawBot only.
   if (media && !delivery.isLocal && (!delivery.externalTargetId || !/^wechat:clawbot:/i.test(delivery.externalTargetId))) {
     const resolvedTarget = delivery.externalTargetId || (delivery.isLocal ? 'TUI' : 'unknown')
+    finalizeAuditSafe(auditId, { status: 'failed', error: `unsupported_media_channel: ${resolvedTarget}` })
     return `错误：媒体消息当前仅支持微信 ClawBot（wechat:clawbot:*），当前解析目标为 ${resolvedTarget}`
   }
 
@@ -357,6 +485,7 @@ export async function deliverMessage({ target_id, content = '', channel = 'AUTO'
     content: outboundContent,
   })
   if (previousFailure) {
+    finalizeAuditSafe(auditId, { status: 'failed', channel: channelLabel, error: `previous_delivery_failure: ${previousFailure.reason}` })
     return makeDeliveryFailure({
       targetId: resolvedId, channel: channelLabel, skipped: 'repeated_failed_outbound', error: 'previous_delivery_failure',
       reason: `The identical message previously failed to reach this recipient: ${previousFailure.reason}. It was not sent again; inspect or repair the channel before retrying.`,
@@ -371,6 +500,12 @@ export async function deliverMessage({ target_id, content = '', channel = 'AUTO'
       content: outboundContent,
     })
     if (alreadyDelivered) {
+      finalizeAuditSafe(auditId, {
+        status: 'skipped',
+        conversationId: alreadyDelivered.id,
+        externalTargetId: delivery.externalTargetId || '',
+        error: 'already_delivered_unanswered',
+      })
       return makeDeliverySuccess({
         targetId: resolvedId,
         channel: channelLabel,
@@ -392,6 +527,7 @@ export async function deliverMessage({ target_id, content = '', channel = 'AUTO'
     content: outboundContent,
     turnId: context.replyTurnId || context.turnId || '',
   })) {
+    finalizeAuditSafe(auditId, { status: 'skipped', channel: channelLabel, error: 'duplicate_outbound_race' })
     return makeDeliveryFailure({
       targetId: resolvedId,
       channel: channelLabel,
@@ -461,10 +597,23 @@ export async function deliverMessage({ target_id, content = '', channel = 'AUTO'
 
   if (delivery.isLocal) {
     updateConversationDeliveryStatus(insertedId, 'delivered')
+    finalizeAuditSafe(auditId, {
+      status: 'sent',
+      conversationId: insertedId,
+      externalTargetId: '',
+      channel: channelLabel,
+    })
     return makeDeliverySuccess({ targetId: resolvedId, channel: channelLabel, conversationId: insertedId })
   }
   if (socialResult?.ok) {
     updateConversationDeliveryStatus(insertedId, 'delivered')
+    finalizeAuditSafe(auditId, {
+      status: 'sent',
+      conversationId: insertedId,
+      externalTargetId: delivery.externalTargetId || '',
+      externalMessageId: externalMessageIdFromResult(socialResult),
+      channel: channelLabel,
+    })
     return makeDeliverySuccess({
       targetId: resolvedId,
       channel: channelLabel,
@@ -482,6 +631,13 @@ export async function deliverMessage({ target_id, content = '', channel = 'AUTO'
       reason,
     })
     updateConversationDeliveryStatus(insertedId, 'failed')
+    finalizeAuditSafe(auditId, {
+      status: 'failed',
+      conversationId: insertedId,
+      externalTargetId: delivery.externalTargetId || '',
+      channel: channelLabel,
+      error: `external_delivery_unavailable: ${reason}`,
+    })
     return makeDeliveryFailure({
       targetId: resolvedId,
       channel: channelLabel,
@@ -505,6 +661,13 @@ export async function deliverMessage({ target_id, content = '', channel = 'AUTO'
       reason: `${reason}${hint}`,
     })
     updateConversationDeliveryStatus(insertedId, 'failed')
+    finalizeAuditSafe(auditId, {
+      status: 'failed',
+      conversationId: insertedId,
+      externalTargetId: delivery.externalTargetId || '',
+      channel: channelLabel,
+      error: `${reason}${hint}`,
+    })
     return makeDeliveryFailure({
       targetId: resolvedId,
       channel: channelLabel,
@@ -513,6 +676,13 @@ export async function deliverMessage({ target_id, content = '', channel = 'AUTO'
     })
   }
   updateConversationDeliveryStatus(insertedId, 'failed')
+  finalizeAuditSafe(auditId, {
+    status: 'failed',
+    conversationId: insertedId,
+    externalTargetId: delivery.externalTargetId || '',
+    channel: channelLabel,
+    error: 'external_delivery_unknown',
+  })
   return makeDeliveryFailure({
     targetId: resolvedId,
     channel: channelLabel,

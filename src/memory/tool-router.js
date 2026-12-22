@@ -53,6 +53,11 @@ const MEDIA_TOOLS       = process.platform === 'darwin'
   ? ['media_mode']
   : ['media_mode', 'music']
 const REMINDER_TOOLS    = ['manage_reminder']
+// Person Agent: relationship records, promises, and drafts waiting for user
+// confirmation. Available on both user turns (when the wording is about people)
+// and heartbeats (cadence judgment needs the record path). Recording/drafting
+// is local only; nothing here sends messages.
+const PERSON_TOOLS      = ['manage_person', 'log_commitment', 'draft_message']
 const PREFETCH_TOOLS    = ['manage_prefetch_task', 'manage_information_subscription']
 const TICKER_TOOLS      = ['set_tick_interval']
 // Startup self-check is a deterministic, local-only three-step flow. Keep its
@@ -133,6 +138,15 @@ const REMINDER_TRIGGERS = [
   '提醒', '记一下', '别忘', '到时候', '明天', '后天', '今晚', '明早',
   '几点', '点钟', '点叫', '点喊', '计划', '安排', '日程',
   'remind', 'reminder', 'schedule', 'alarm', 'wake me', 'notify',
+]
+
+// 关系/承诺类措辞。与 REMINDER_TRIGGERS 有意分开：提醒是"到点叫我"，
+// 这里是"记住这个人和我答应他的事"。命中只是多给两个记录工具，不是命令。
+const PERSON_TRIGGERS = [
+  '答应', '承诺', '说好', '约好', '欠', '回访', '跟进', '联系一下', '多久没',
+  '联系人', '同事', '客户', '家里人',
+  '草稿', '起草', '拟稿', '发给', '转达', '转告',
+  'promise', 'promised', 'follow up', 'follow-up', 'draft', 'compose', 'send to',
 ]
 
 const PREFETCH_TRIGGERS = [
@@ -234,6 +248,7 @@ export const TOOL_GROUPS = [
   { triggers: EXEC_TRIGGERS,         tools: EXEC_TOOLS },
   { triggers: MEDIA_TRIGGERS,        tools: MEDIA_TOOLS },
   { triggers: REMINDER_TRIGGERS,     tools: REMINDER_TOOLS },
+  { triggers: PERSON_TRIGGERS,       tools: PERSON_TOOLS },
   { triggers: PREFETCH_TRIGGERS,     tools: PREFETCH_TOOLS },
   { triggers: TICKER_TRIGGERS,       tools: TICKER_TOOLS },
   { triggers: FOCUS_BANNER_TRIGGERS, tools: FOCUS_BANNER_TOOLS },
@@ -334,6 +349,10 @@ export function selectTools(ctx = {}) {
   // heartbeat comes from the runtime lane, not from wording in user text.
   if (isTick) {
     for (const t of TICKER_TOOLS) out.add(t)
+    // A heartbeat that notices an over-cadence relationship or a due promise
+    // needs the record path to act on that judgment (log the promise, close it,
+    // adjust cadence). These tools write local rows only.
+    for (const t of PERSON_TOOLS) out.add(t)
   }
 
   // An actual attached image is transport data rather than a wording-based
@@ -356,6 +375,11 @@ export function selectTools(ctx = {}) {
     && hasRecentFilesystemContext(recentActionLog)
   if (!isTick && (explicitFilesystemIntent || filesystemContinuation)) {
     for (const t of FILESYSTEM_TOOLS) out.add(t)
+  }
+  // 关系/承诺措辞命中：把两个记录工具暴露给模型自行决定是否落记录。
+  // TOOL_GROUPS 只有 find_tool 会读，按轮注入必须在这里显式处理。
+  if (!isTick && hits(normalizedMessage, PERSON_TRIGGERS)) {
+    for (const t of PERSON_TOOLS) out.add(t)
   }
   // —— 用户安装的扩展工具 ——
   // 用户轮保持原有便利；自主 Tick 由 find_tool 按需发现。最近实际用过的扩展仍会由

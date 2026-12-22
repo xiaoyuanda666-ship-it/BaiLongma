@@ -1,3 +1,5 @@
+import { initializePersonSchema } from './person-schema.js'
+
 export function initializeSchema(db) {
   // A full external-content FTS rebuild is linear in all chunks.  Record
   // whether this virtual table existed before the schema migration so massive
@@ -821,4 +823,9 @@ export function initializeSchema(db) {
 
   // 重建 FTS 索引（覆盖已有数据，确保历史记忆也被索引）
   db.exec(`INSERT INTO memories_fts(memories_fts) VALUES('rebuild')`)
+
+  // Person Agent Phase 1 data model. Runs last so it can rely on memories,
+  // commitments and threads already existing in both fresh and migrated
+  // databases. Additive only: no row is rewritten and no runtime reads it yet.
+  initializePersonSchema(db)
 }

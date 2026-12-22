@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bailongma · 架构与产品功能说明</title>
+<style>
+  :root {
+    --bg: #070b16;
+    --bg-2: #0b1224;
+    --panel: #101a31;
+    --panel-2: #14203c;
+    --line: rgba(148, 163, 184, .18);
+    --line-strong: rgba(148, 163, 184, .34);
+    --text: #e6edf7;
+    --muted: #93a3bd;
+    --dim: #6b7b96;
+    --teal: #5eead4;
+    --indigo: #8b9cff;
+    --amber: #fbbf24;
+    --rose: #fb7185;
+    --green: #34d399;
+    --radius: 16px;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    color: var(--text);
+    background:
+      radial-gradient(1100px 620px at 12% -8%, rgba(94, 234, 212, .13), transparent 60%),
+      radial-gradient(900px 540px at 92% 4%, rgba(139, 156, 255, .15), transparent 62%),
+      linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 55%, #070b16 100%);
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--teal); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .wrap { max-width: 1220px; margin: 0 auto; padding: 0 28px 96px; }
+
+  /* ── nav ── */
+  nav {
+    position: sticky; top: 0; z-index: 50;
+    backdrop-filter: blur(14px);
+    background: rgba(7, 11, 22, .78);
+    border-bottom: 1px solid var(--line);
+  }
+  .nav-inner {
+    max-width: 1220px; margin: 0 auto; padding: 12px 28px;
+    display: flex; align-items: center; gap: 22px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .3px; }
+  .brand .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--teal);
+    box-shadow: 0 0 0 4px rgba(94, 234, 212, .16), 0 0 18px rgba(94, 234, 212, .8);
+  }
+  .brand small { color: var(--dim); font-weight: 500; letter-spacing: 0; }
+  .nav-links { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13.5px; }
+  .nav-links a { color: var(--muted); }
+  .nav-links a:hover { color: var(--text); text-decoration: none; }
+  .nav-spacer { flex: 1; }
+  .badge {
+    font-family: var(--mono); font-size: 12px; color: var(--green);
+    border: 1px solid rgba(52, 211, 153, .35);
+    background: rgba(52, 211, 153, .08);
+    padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+  }
+
+  /* ── hero ── */
+  header.hero { padding: 72px 0 44px; }
+  .eyebrow {
+    font-family: var(--mono); font-size: 12.5px; letter-spacing: .22em;
+    text-transform: uppercase; color: var(--teal); margin-bottom: 18px;
+  }
+  h1 {
+    font-size: clamp(34px, 5.2vw, 58px);
+    line-height: 1.12; letter-spacing: -.02em; margin: 0 0 18px;
+    background: linear-gradient(100deg, #ffffff 10%, #c7d4ff 48%, #7ef0dc 90%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .lede { max-width: 780px; color: var(--muted); font-size: 17px; margin: 0 0 30px; }
+  .lede strong { color: var(--text); font-weight: 600; }
+
+  .stats {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px; margin-top: 8px;
+  }
+  .stat {
+    border: 1px solid var(--line); background: linear-gradient(180deg, rgba(20, 32, 60, .85), rgba(16, 26, 49, .55));
+    border-radius: 14px; padding: 15px 16px;
+  }
+  .stat b { display: block; font-size: 25px; letter-spacing: -.02em; color: var(--text); }
+  .stat b em { font-style: normal; font-size: 14px; color: var(--muted); margin-left: 2px; }
+  .stat span { font-size: 12.5px; color: var(--dim); }
+
+  /* ── sections ── */
+  section { padding: 54px 0 8px; }
+  .sec-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 8px; }
+  .sec-no { font-family: var(--mono); font-size: 13px; color: var(--teal); letter-spacing: .12em; }
+  h2 { font-size: clamp(23px, 3vw, 31px); letter-spacing: -.01em; margin: 0; }
+  .sec-sub { color: var(--muted); margin: 4px 0 26px; max-width: 860px; }
+
+  /* ── architecture layers ── */
+  .arch { display: grid; gap: 12px; min-width: 0; }
+  .layer {
+    display: grid; grid-template-columns: 190px 1fr; gap: 16px;
+    border: 1px solid var(--line); border-radius: var(--radius);
+    background: linear-gradient(120deg, rgba(20, 32, 60, .78), rgba(13, 21, 40, .55));
+    padding: 16px 18px;
+    position: relative;
+    min-width: 0;
+  }
+  .layer::before {
+    content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px;
+    border-radius: 3px; background: var(--accent, var(--teal)); opacity: .85;
+  }
+  .layer-label { padding-left: 6px; }
+  .layer-label strong { display: block; font-size: 15px; }
+  .layer-label span { font-size: 12px; color: var(--dim); font-family: var(--mono); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; min-width: 0; }
+  .chip {
+    font-size: 12.8px; color: #d7e2f4;
+    border: 1px solid var(--line-strong);
+    background: rgba(10, 18, 34, .62);
+    padding: 5px 11px; border-radius: 9px;
+    white-space: nowrap;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .chip b { font-weight: 600; color: var(--teal); font-family: var(--mono); font-size: 11.5px; margin-left: 6px; }
+  .chip.alt b { color: var(--indigo); }
+  .chip.warn b { color: var(--amber); }
+  .arch-arrow {
+    text-align: center; color: var(--dim); font-size: 13px; line-height: 1;
+    margin: -4px 0; user-select: none;
+  }
+  .side-note {
+    margin-top: 14px; border: 1px dashed var(--line-strong); border-radius: 12px;
+    padding: 12px 16px; color: var(--muted); font-size: 13.5px;
+  }
+  .side-note b { color: var(--text); }
+
+  /* ── svg diagram ── */
+  .diagram {
+    border: 1px solid var(--line); border-radius: var(--radius);
+    background: linear-gradient(180deg, rgba(16, 26, 49, .75), rgba(9, 15, 28, .7));
+    padding: 10px; overflow-x: auto;
+  }
+  .diagram svg { display: block; width: 100%; min-width: 860px; height: auto; }
+  .diagram text { font-family: var(--sans); }
+  .legend { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+  /* ── module cards ── */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .card {
+    border: 1px solid var(--line); border-radius: var(--radius);
+    background: linear-gradient(165deg, rgba(20, 32, 60, .82), rgba(12, 20, 38, .68));
+    padding: 20px 20px 16px; position: relative; overflow: hidden;
+    transition: transform .18s ease, border-color .18s ease;
+  }
+  .card:hover { transform: translateY(-2px); border-color: rgba(94, 234, 212, .4); }
+  .card::after {
+    content: ""; position: absolute; inset: auto -30% -60% auto; width: 220px; height: 220px;
+    background: radial-gradient(circle, rgba(94, 234, 212, .10), transparent 68%);
+    pointer-events: none;
+  }
+  .card-h { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .ico {
+    width: 30px; height: 30px; border-radius: 9px; flex: none;
+    display: grid; place-items: center; font-size: 14px;
+    background: rgba(94, 234, 212, .12); color: var(--teal);
+    border: 1px solid rgba(94, 234, 212, .28);
+  }
+  .card-h h3 { font-size: 16.5px; margin: 0; letter-spacing: -.01em; }
+  .card p { margin: 0 0 12px; color: var(--muted); font-size: 13.8px; }
+  .card ul { margin: 0 0 12px; padding-left: 18px; color: #b9c7dc; font-size: 13.2px; }
+  .card li { margin: 3px 0; }
+  .path {
+    display: block; font-family: var(--mono); font-size: 11.5px; color: var(--dim);
+    border-top: 1px solid var(--line); padding-top: 10px; margin-top: auto;
+    word-break: break-all;
+  }
+
+  /* ── tables ── */
+  .table-wrap { border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.6px; }
+  th, td { text-align: left; padding: 11px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: rgba(20, 32, 60, .72); color: var(--muted); font-weight: 600; font-size: 12.5px; letter-spacing: .04em; }
+  tr:last-child td { border-bottom: none; }
+  td code, p code, li code {
+    font-family: var(--mono); font-size: 12.3px; color: #c9f5ec;
+    background: rgba(94, 234, 212, .09); padding: 1.5px 6px; border-radius: 5px;
+  }
+  .ok { color: var(--green); font-family: var(--mono); }
+  .warn { color: var(--amber); font-family: var(--mono); }
+  .pill {
+    display: inline-block; font-family: var(--mono); font-size: 11.5px;
+    padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted);
+  }
+
+  /* ── data groups ── */
+  .data-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .data-box {
+    border: 1px solid var(--line); border-radius: 14px; padding: 15px 17px;
+    background: rgba(13, 21, 40, .62);
+  }
+  .data-box h4 { margin: 0 0 8px; font-size: 13.5px; color: var(--text); display: flex; justify-content: space-between; }
+  .data-box h4 span { font-family: var(--mono); font-size: 11px; color: var(--dim); font-weight: 500; }
+  .data-box p { margin: 0; font-family: var(--mono); font-size: 12px; color: var(--muted); line-height: 1.9; word-break: break-word; }
+
+  /* ── callouts ── */
+  .callout {
+    border: 1px solid rgba(251, 191, 36, .3); border-left: 3px solid var(--amber);
+    background: rgba(251, 191, 36, .06); border-radius: 12px;
+    padding: 14px 18px; color: #e9d9b0; font-size: 13.6px; margin-top: 16px;
+  }
+  .callout b { color: var(--amber); }
+  .callout.good { border-color: rgba(52, 211, 153, .3); border-left-color: var(--green); background: rgba(52, 211, 153, .06); color: #cdeee0; }
+  .callout.good b { color: var(--green); }
+
+  footer {
+    margin-top: 70px; padding-top: 22px; border-top: 1px solid var(--line);
+    color: var(--dim); font-size: 12.5px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+
+  @media (max-width: 820px) {
+    .layer { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .nav-links { display: none; }
+    .wrap { padding: 0 18px 72px; }
+    .chip { white-space: normal; }
+    .diagram::after {
+      content: "← 左右滑动查看完整链路";
+      display: block; padding: 6px 4px 2px; color: var(--dim); font-size: 11.5px; text-align: center;
+    }
+  }
+  @media print {
+    body { background: #fff; color: #111; }
+    nav { display: none; }
+    .card, .layer, .diagram, .data-box { break-inside: avoid; }
+    h1 { color: #111; -webkit-text-fill-color: #111; }
+    .lede, .sec-sub, .card p, .card li { color: #333; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-inner">
+    <div class="brand"><span class="dot"></span>Bailongma <small>v2.2.156</small></div>
+    <div class="nav-links">
+      <a href="#arch">架构</a>
+      <a href="#flow">执行链路</a>
+      <a href="#modules">功能模块</a>
+      <a href="#data">数据模型</a>
+      <a href="#security">安全边界</a>
+      <a href="#run">运行与入口</a>
+    </div>
+    <div class="nav-spacer"></div>
+    <span class="badge">● 本地运行中 · 127.0.0.1:3721</span>
+  </div>
+</nav>
+
+<div class="wrap">
+
+  <header class="hero">
+    <div class="eyebrow">Architecture &amp; Product Modules</div>
+    <h1>Bailongma<br />持续运行的桌面 Agent 框架</h1>
+    <p class="lede">
+      由 Electron 桌面壳、本地 HTTP 服务、LLM 调用层、动态记忆、工具执行器、语音与社交连接器、Brain UI 组成。
+      它不是“一问一答”的聊天框，而是由<strong>主循环（L1 用户消息 / L2 空闲心跳 / L3 定时任务 / 信息订阅）</strong>驱动，
+      空闲时继续整理记忆、推进任务、刷新上下文，并把运行状态实时投影到界面。
+    </p>
+    <div class="stats">
+      <div class="stat"><b>9.1<em>万行</em></b><span>非测试源码（src + electron）</span></div>
+      <div class="stat"><b>33<em>张表</em></b><span>SQLite 持久化 + FTS5 全文索引</span></div>
+      <div class="stat"><b>74<em>个</em></b><span>内置工具 schema</span></div>
+      <div class="stat"><b>15<em>组</em></b><span>HTTP 路由模块</span></div>
+      <div class="stat"><b>220<em>个</em></b><span>测试文件 · 104 个 npm 脚本</span></div>
+      <div class="stat"><b>2<em>条</em></b><span>UI 通道：Brain UI · Scene 协议</span></div>
+    </div>
+  </header>
+
+  <!-- ═══════════ 01 架构 ═══════════ -->
+  <section id="arch">
+    <div class="sec-head"><span class="sec-no">01</span><h2>系统架构</h2></div>
+    <p class="sec-sub">
+      自上而下分为五层。<code>src/index.js</code> 只有 16 行，是纯入口；<code>runtime/agent-host.js</code> 是组合根，
+      <code>app/interfaces.js</code> 负责传输装配 —— 运行时与传输层解耦，同一份 Runtime 可以只跑 API、只跑 TUI，或两者并存。
+    </p>
+
+    <div class="arch">
+      <div class="layer" style="--accent:#fb7185">
+        <div class="layer-label"><strong>桌面壳 / 呈现</strong><span>presentation</span></div>
+        <div class="chips">
+          <span class="chip">Electron 主进程<b>electron/main.cjs</b></span>
+          <span class="chip">preload 桥接<b>preload.cjs</b></span>
+          <span class="chip">启动页 / 托盘 / 自动更新<b>startup.html</b></span>
+          <span class="chip">焦点横幅 / 语音球 / 唤醒探针<b>windows</b></span>
+          <span class="chip alt">Brain UI<b>ui/brain-ui</b></span>
+          <span class="chip alt">Scene Shell<b>ui/scene-shell</b></span>
+        </div>
+      </div>
+      <div class="arch-arrow">▼ HTTP · SSE · WebSocket</div>
+
+      <div class="layer" style="--accent:#8b9cff">
+        <div class="layer-label"><strong>接入层 / 传输</strong><span>app · api</span></div>
+        <div class="chips">
+          <span class="chip">本地 HTTP 服务<b>api.js</b></span>
+          <span class="chip">15 组路由<b>api/routes/*</b></span>
+          <span class="chip">SSE 事件流<b>/events</b></span>
+          <span class="chip">Scene WS<b>/scene</b></span>
+          <span class="chip">云端 ASR WS<b>/voice/cloud</b></span>
+          <span class="chip">终端 TUI<b>app/terminal.js</b></span>
+          <span class="chip warn">社交 Webhook<b>social/webhooks.js</b></span>
+          <span class="chip warn">局域网 HTTPS<b>lan-access.js</b></span>
+        </div>
+      </div>
+      <div class="arch-arrow">▼ 消息入队（优先级 L1 &gt; BG &gt; L2）</div>
+
+      <div class="layer" style="--accent:#5eead4">
+        <div class="layer-label"><strong>运行核心</strong><span>runtime</span></div>
+        <div class="chips">
+          <span class="chip">主循环 + 优先级调度<b>consciousness-loop.js</b></span>
+          <span class="chip">单轮编排<b>runTurn · agent-host.js</b></span>
+          <span class="chip">600s 看门狗<b>watchdog</b></span>
+          <span class="chip">动作契约 / 投递<b>action-contract.js · delivery.js</b></span>
+          <span class="chip">定时任务 / 提醒<b>scheduled-tasks.js</b></span>
+          <span class="chip">性能轨迹 / 回合追踪<b>performance-trace.js</b></span>
+        </div>
+      </div>
+      <div class="arch-arrow">▼ 上下文准备</div>
+
+      <div class="layer" style="--accent:#fbbf24">
+        <div class="layer-label"><strong>认知层</strong><span>context · memory · prompt</span></div>
+        <div class="chips">
+          <span class="chip">记忆注入器<b>memory/injector.js</b></span>
+          <span class="chip">记忆识别 / 合并 / 整合<b>recognizer · consolidator</b></span>
+          <span class="chip">线索与焦点<b>threads.js · focus.js</b></span>
+          <span class="chip">规则引擎 / 分段门控<b>context/</b></span>
+          <span class="chip">系统提示词组装<b>prompt.js</b></span>
+          <span class="chip">预取缓存<b>prefetch/runner.js</b></span>
+        </div>
+      </div>
+      <div class="arch-arrow">▼ 按需调用</div>
+
+      <div class="layer" style="--accent:#34d399">
+        <div class="layer-label"><strong>能力层</strong><span>capabilities · integrations</span></div>
+        <div class="chips">
+          <span class="chip">工具 Schema + 路由<b>capabilities/executor.js</b></span>
+          <span class="chip">文件 / 命令沙箱<b>sandbox.js</b></span>
+          <span class="chip">工具市场 / 工厂<b>marketplace/</b></span>
+          <span class="chip">动态 API 能力槽<b>api-slots.js</b></span>
+          <span class="chip">MCP / BrowserSkill<b>mcp/</b></span>
+          <span class="chip">语音 ASR · TTS<b>voice/</b></span>
+          <span class="chip">知识库 RAG<b>knowledge/</b></span>
+          <span class="chip">社交分发<b>social/dispatch.js</b></span>
+        </div>
+      </div>
+      <div class="arch-arrow">▼ 读写</div>
+
+      <div class="layer" style="--accent:#94a3b8">
+        <div class="layer-label"><strong>存储 / 外部</strong><span>persistence</span></div>
+        <div class="chips">
+          <span class="chip">SQLite 33 表<b>db.js · db/schema.js</b></span>
+          <span class="chip">JSON 配置 / 密钥<b>config.js · secret-store.js</b></span>
+          <span class="chip">Sandbox 工作区<b>userData/sandbox</b></span>
+          <span class="chip">LLM Providers<b>openai 兼容</b></span>
+          <span class="chip">TTS / ASR 服务<b>voice/tts-providers.js</b></span>
+          <span class="chip">微信 / 飞书 / Discord<b>social/</b></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="side-note">
+      <b>依赖方向：</b>接入层只依赖 Runtime 暴露的 <code>getStateSnapshot / onActivated / onActivationIntroComplete</code> 三个能力；
+      能力层不直接触碰传输；所有持久化统一走 <code>db.js</code> 与 <code>db/repositories/</code>。
+      <b>唯一例外</b>是社交 Webhook：Provider 自带签名/令牌校验，因此在全局 Origin 校验之前单独分流。
+    </div>
+  </section>
+
+  <!-- ═══════════ 02 执行链路 ═══════════ -->
+  <section id="flow">
+    <div class="sec-head"><span class="sec-no">02</span><h2>一轮对话的执行链路</h2></div>
+    <p class="sec-sub">
+      每条用户消息、每次心跳、每个到期的提醒，最终都收敛到同一个 <code>runTurn</code>。
+      下图是一次完整回合：从入站到投递，再回写状态供下一轮注入。
+    </p>
+
+    <div class="diagram">
+      <svg viewBox="0 0 1160 300" role="img" aria-label="一轮对话的执行链路">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#5eead4" />
+          </marker>
+          <marker id="arrowDim" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#6b7b96" />
+          </marker>
+        </defs>
+
+        <!-- 6 boxes -->
+        <g font-size="12.5" fill="#e6edf7">
+          <rect x="18" y="58" width="164" height="72" rx="11" fill="#101a31" stroke="#2a3a5e" />
+          <text x="100" y="86" text-anchor="middle" font-size="13" font-weight="600">消息入站</text>
+          <text x="100" y="104" text-anchor="middle" fill="#93a3bd" font-size="10.5">L1 用户 / 社交 / 提醒</text>
+          <text x="100" y="119" text-anchor="middle" fill="#93a3bd" font-size="10.5">L2 心跳 / 信息订阅</text>
+
+          <rect x="212" y="58" width="164" height="72" rx="11" fill="#101a31" stroke="#2a3a5e" />
+          <text x="294" y="86" text-anchor="middle" font-size="13" font-weight="600">优先级队列</text>
+          <text x="294" y="104" text-anchor="middle" fill="#93a3bd" font-size="10.5">user 100 &gt; bg 50 &gt; tick 10</text>
+          <text x="294" y="119" text-anchor="middle" fill="#93a3bd" font-size="10.5">inbound-message.js</text>
+
+          <rect x="406" y="58" width="164" height="72" rx="11" fill="#101a31" stroke="#2a3a5e" />
+          <text x="488" y="86" text-anchor="middle" font-size="13" font-weight="600">上下文注入</text>
+          <text x="488" y="104" text-anchor="middle" fill="#93a3bd" font-size="10.5">工具 → 记忆 ∥ 信息</text>
+          <text x="488" y="119" text-anchor="middle" fill="#93a3bd" font-size="10.5">runInjector()</text>
+
+          <rect x="600" y="58" width="164" height="72" rx="11" fill="#101a31" stroke="#2a3a5e" />
+          <text x="682" y="86" text-anchor="middle" font-size="13" font-weight="600">提示词组装</text>
+          <text x="682" y="104" text-anchor="middle" fill="#93a3bd" font-size="10.5">系统提示 + 上下文块</text>
+          <text x="682" y="119" text-anchor="middle" fill="#93a3bd" font-size="10.5">prompt.js</text>
+
+          <rect x="794" y="58" width="164" height="72" rx="11" fill="#101a31" stroke="#2a3a5e" />
+          <text x="876" y="86" text-anchor="middle" font-size="13" font-weight="600">LLM 流式调用</text>
+          <text x="876" y="104" text-anchor="middle" fill="#93a3bd" font-size="10.5">工具循环 / 重试 / 回退</text>
+          <text x="876" y="119" text-anchor="middle" fill="#93a3bd" font-size="10.5">llm.js</text>
+
+          <rect x="988" y="58" width="154" height="72" rx="11" fill="#101a31" stroke="#2a3a5e" />
+          <text x="1065" y="86" text-anchor="middle" font-size="13" font-weight="600">工具执行</text>
+          <text x="1065" y="104" text-anchor="middle" fill="#93a3bd" font-size="10.5">schema / 沙箱 / 审计</text>
+          <text x="1065" y="119" text-anchor="middle" fill="#93a3bd" font-size="10.5">executor.js</text>
+        </g>
+
+        <!-- top arrows -->
+        <g stroke="#5eead4" stroke-width="1.6" fill="none">
+          <line x1="184" y1="94" x2="206" y2="94" marker-end="url(#arrow)" />
+          <line x1="378" y1="94" x2="400" y2="94" marker-end="url(#arrow)" />
+          <line x1="572" y1="94" x2="594" y2="94" marker-end="url(#arrow)" />
+          <line x1="766" y1="94" x2="788" y2="94" marker-end="url(#arrow)" />
+          <line x1="960" y1="94" x2="982" y2="94" marker-end="url(#arrow)" />
+        </g>
+
+        <!-- loop back -->
+        <path d="M1065 132 L1065 196 L100 196 L100 136" fill="none" stroke="#6b7b96" stroke-width="1.5" stroke-dasharray="6 5" marker-end="url(#arrowDim)" />
+        <rect x="420" y="182" width="420" height="28" rx="8" fill="#0b1224" stroke="#233250" />
+        <text x="630" y="201" text-anchor="middle" fill="#93a3bd" font-size="11.5">投递 · 持久化 · SSE 推送 → 下一轮上下文</text>
+
+        <!-- bottom notes -->
+        <g font-size="10.5" fill="#6b7b96">
+          <text x="100" y="238" text-anchor="middle">POST /message</text>
+          <text x="294" y="238" text-anchor="middle">processing 互斥</text>
+          <text x="488" y="238" text-anchor="middle">记忆 / 画像 / 规则</text>
+          <text x="682" y="238" text-anchor="middle">按轮裁剪工具集</text>
+          <text x="876" y="238" text-anchor="middle">OpenAI 兼容协议</text>
+          <text x="1065" y="238" text-anchor="middle">高风险工具需确认</text>
+        </g>
+
+        <g font-size="10.5" fill="#6b7b96">
+          <text x="580" y="270" text-anchor="middle">看门狗：单轮超过 600s 未返回 → 强制 abort，解除 UI「思考中」并允许下一轮消息进入</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="legend">
+      <span><i style="background:#5eead4"></i>正向链路</span>
+      <span><i style="background:#6b7b96"></i>状态回写 / 下一轮</span>
+      <span><i style="background:#fbbf24"></i>失败与异常由 watchdog、重试、模型回退兜底</span>
+    </div>
+  </section>
+
+  <!-- ═══════════ 03 功能模块 ═══════════ -->
+  <section id="modules">
+    <div class="sec-head"><span class="sec-no">03</span><h2>产品功能模块</h2></div>
+    <p class="sec-sub">按用户可感知的产品能力划分，共 12 个模块；每张卡片标注对应源码目录，便于对照阅读。</p>
+
+    <div class="grid">
+
+      <div class="card">
+        <div class="card-h"><span class="ico">◉</span><h3>持续运行主循环</h3></div>
+        <p>四类输入共享一个调度器：用户消息、后台消息、定时提醒/任务、空闲心跳。空闲时仍会做自检、记忆整理与任务续跑。</p>
+        <ul>
+          <li>优先级抢占：用户消息可打断进行中的工具调用</li>
+          <li>600s 看门狗防止单轮卡死锁住整个循环</li>
+          <li>心跳节奏可由 Agent 自行调整（<code>set_tick_interval</code>）</li>
+          <li>启动自检 + 觉醒期 + 任务状态跨重启恢复</li>
+        </ul>
+        <span class="path">src/runtime/consciousness-loop.js · tick-policy.js · scheduled-tasks.js</span>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span class="ico">◇</span><h3>记忆系统</h3></div>
+        <p>本地 SQLite 持久化，覆盖对话、记忆节点、用户画像、行动日志与线程状态，支持全文检索 + 语义补充 + 去重合并。</p>
+        <ul>
+          <li>识别器把对话提炼为记忆；整合器去重、合并、降权</li>
+          <li>线索模型（threads）+ 前台指针 + 承诺状态</li>
+          <li>焦点栈旧数据一次性迁移；记忆审计与召回审计</li>
+          <li>嵌入回填（本地 transformers）与关键词检索并行</li>
+        </ul>
+        <span class="path">src/memory/ (22 模块) · src/db.js · src/db/repositories/</span>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span class="ico">↯</span><h3>ACI 预判注入</h3></div>
+        <p>不等模型开口，先准备它可能需要的上下文：相关记忆、近期对话、画像、工具结果、UI 信号、预取缓存与运行状态。</p>
+        <ul>
+          <li>按轮裁剪：只暴露本轮可能用到的工具，避免全量注入</li>
+          <li><code>find_tool</code> 自发现：能力未加载时先检索再调用</li>
+          <li>预取任务（天气/热点等）带 TTL 缓存</li>
+          <li>规则引擎 + 分段门控决定哪段进 prompt</li>
+        </ul>
+        <span class="path">src/injectors/ · src/context/ · src/prefetch/ · src/prompt.js</span>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span class="ico">⚙</span><h3>工具系统</h3></div>
+        <p>74 个内置工具 schema，按能力拆分文件、运行时汇总；统一执行器负责校验、沙箱、审计与确认流程。</p>
+        <ul>
+          <li>通信 / 文件 / Shell / Web / 记忆 / UI / 任务 / 媒体</li>
+          <li>本地 Agent 委托、工作复核（review_work）</li>
+          <li>工具市场 + 工具工厂：安装自定义工具</li>
+          <li>动态 API 能力槽：把外部 HTTP API 暴露为工具</li>
+        </ul>
+        <span class="path">src/capabilities/ (54 文件) · marketplace/ · api-slots.js</span>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span class="ico">▤</span><h3>Brain UI</h3></div>
+        <p>主要操作界面：多渠道聊天、实时思考流、自主行动流、记忆节点图、当前活动状态、设置中心与面板体系。</p>
+        <ul>
+          <li>HTTP + SSE + WebSocket 三通道通信</li>
+          <li>热点 / 世界杯 / 台风 / 人物卡片 / 文档面板</li>
+          <li>语音面板、TTS 效果、微信二维码弹窗</li>
+          <li>中英双语 i18n；桌面端经 preload 补窗口能力</li>
+        </ul>
+        <span class="path">src/ui/brain-ui/ (47 文件，非 vendor 约 1.97 万行)</span>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span class="ico">▦</span><h3>Scene 声明式 UI</h3></div>
+        <p>UI 是 Agent 状态的纯投影：核心下发全量快照与增量补丁，渲染端只按标准 kind 词汇表渲染，用户意图再上行。</p>
+        <ul>
+          <li>消息目录：scene / scene.patch / resync / intent / ping</li>
+          <li>版本 rev 语义，支持断线重同步</li>
+          <li>Surface 场景单元 + 标准 kind 词汇表</li>
+          <li>独立 shell 可脱离 Brain UI 渲染</li>
+        </ul>
+        <span class="path">src/scene/ · src/ui/scene-shell/ · SCENE-PROTOCOL.md</span>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span class="ico">◍</span><h3>语音</h3></div>
+        <p>云端 ASR + 本地 Whisper + macOS 原生语音，配合唤醒词（sherpa-onnx KWS）与多种 TTS 服务。</p>
+        <ul>
+          <li>语音输入 → 主循环 → 语音回复仅回原窗口/标签页</li>
+          <li>TTS Provider 可配置音色与参数</li>
+          <li>语音球 / 唤醒探针独立透明窗口</li>
+          <li>ASR 走独立 WS 通道，空闲自动断开</li>
+        </ul>
+        <span class="path">src/voice/ · electron/voice-orb-preload.cjs · kws-model/</span>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span class="ico">▶</span><h3>媒体与音乐</h3></div>
+        <p>媒体舞台、音乐库、AI 视频面板与媒体历史；生成能力覆盖音乐、歌词、图像与视频。</p>
+        <ul>
+          <li>媒体模式切换与播放控制</li>
+          <li>音乐库持久化、macOS 音乐集成</li>
+          <li>媒体历史记录与回溯</li>
+          <li>生成结果落 sandbox 并登记历史</li>
+        </ul>
+        <span class="path">src/media-modes.js · capabilities/tools/media/ · src/ui/brain-ui/media-modes.js</span>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span class="ico">⇄</span><h3>社交连接器</h3></div>
+        <p>微信 ClawBot、飞书、企业微信、公众号、Discord 的消息统一进入主循环；回复按来源渠道与外部身份路由回去。</p>
+        <ul>
+          <li>Webhook 前置签名/令牌校验，未配置直接拒绝</li>
+          <li>飞书同时支持 Webhook 与长连接，ID 映射共用</li>
+          <li>微信消息 5 分钟时间窗防重放</li>
+          <li>回复落到 conversations 表并同步渠道</li>
+        </ul>
+        <span class="path">src/social/ (10 模块) · api/routes/social.js</span>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span class="ico">◈</span><h3>信息订阅与热点</h3></div>
+        <p>订阅源 → 事件 → 路由匹配 → 投递的四段式管道，把外部信息变成可注入的上下文，而不是直接推送刷屏。</p>
+        <ul>
+          <li>information_events / routes / deliveries 三表驱动</li>
+          <li>订阅匹配器 + 激活桥 + 影子发布用于迁移</li>
+          <li>热点地球、世界杯、台风播报等可视化面板</li>
+          <li>来源审计与投影源渲染</li>
+        </ul>
+        <span class="path">src/information/ (23 模块) · src/hotspots.js · src/hotspot-events.js</span>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span class="ico">▣</span><h3>知识与文档</h3></div>
+        <p>知识库支持区域/来源/文档/分块四级模型，带 FTS 与检索审计；文档面板与知识皮层模式共用同一数据源。</p>
+        <ul>
+          <li>分块器 + 格式化 + 检索 + 注入器</li>
+          <li>知识导入与来源检查工具</li>
+          <li>检索审计记录每次召回依据</li>
+          <li>文档面板 / 知识皮层可视化</li>
+        </ul>
+        <span class="path">src/knowledge/ · capabilities/tools/knowledge.js · db/repositories/knowledge.js</span>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><span class="ico">⌂</span><h3>本机感知与桌面集成</h3></div>
+        <p>启动时扫描系统信息、桌面、已装软件、本地 Agent、SSH/Git 资源与地理天气，让 Agent 知道自己运行在哪台机器上。</p>
+        <ul>
+          <li>307 个已装应用、3 个本地 Agent 的实测扫描</li>
+          <li>局域网 HTTPS：根证书 + 配对口令 + 二维码</li>
+          <li>托盘、单实例、日志落盘、自动更新</li>
+          <li>焦点横幅与终端流独立呈现</li>
+        </ul>
+        <span class="path">src/system-info.js · *-scanner.js · lan-access.js · electron/main.cjs</span>
+      </div>
+
+    </div>
+
+    <div class="callout">
+      <b>多模型与配置（横切能力）：</b>
+      支持 DeepSeek、MiniMax、OpenAI、Qwen、Moonshot、Zhipu、MiMo 与自定义端点，统一走 OpenAI 兼容的
+      Responses / Chat Completions 两种格式；激活流程先校验连接，配置按 Provider 分文件持久化，
+      旧版 <code>config.json</code> 带 schemaVersion 顺序迁移。源码：<code>src/config.js</code>、
+      <code>src/providers/</code>、<code>src/model-catalog.js</code>。
+    </div>
+  </section>
+
+  <!-- ═══════════ 04 数据 ═══════════ -->
+  <section id="data">
+    <div class="sec-head"><span class="sec-no">04</span><h2>数据模型</h2></div>
+    <p class="sec-sub">
+      长期状态全部落在本地 SQLite（<code>src/db/schema.js</code>，33 张表），打包时 <code>data/</code> 不进入安装包；
+      运行数据位于系统用户数据目录，Agent 工作区固定在 <code>sandbox/</code>，应用更新不会清空。
+    </p>
+
+    <div class="data-grid">
+      <div class="data-box">
+        <h4>对话与身份 <span>5 tables</span></h4>
+        <p>conversations · entities · user_profiles<br />user_identities · known_agents</p>
+      </div>
+      <div class="data-box">
+        <h4>记忆 <span>3 tables + FTS</span></h4>
+        <p>memories · memories_fts<br />recall_audit · extract_audit</p>
+      </div>
+      <div class="data-box">
+        <h4>运行与 UI <span>4 tables</span></h4>
+        <p>action_logs · brain_ui_events<br />brain_ui_state · ui_signals</p>
+      </div>
+      <div class="data-box">
+        <h4>任务 / 提醒 / 预取 <span>4 tables</span></h4>
+        <p>reminders · reminder_runs<br />prefetch_tasks · prefetch_cache</p>
+      </div>
+      <div class="data-box">
+        <h4>线索与承诺 <span>4 tables</span></h4>
+        <p>threads · thread_state<br />commitments · focus_stack</p>
+      </div>
+      <div class="data-box">
+        <h4>信息订阅 <span>4 tables</span></h4>
+        <p>information_subscriptions<br />information_events · information_routes<br />information_deliveries</p>
+      </div>
+      <div class="data-box">
+        <h4>知识库 <span>5 tables + FTS</span></h4>
+        <p>knowledge_regions · knowledge_sources<br />knowledge_documents · knowledge_chunks<br />knowledge_retrieval_audit</p>
+      </div>
+      <div class="data-box">
+        <h4>媒体与配置 <span>4 tables</span></h4>
+        <p>media_history · music_library<br />config · wechat_clawbot_tokens</p>
+      </div>
+    </div>
+
+    <div class="callout good">
+      <b>可恢复性设计：</b>启动时会恢复被中断的后台任务与提醒运行（<code>recoverInterruptedJobs</code> /
+      <code>recoverInterruptedReminderRuns</code>），任务描述与步骤存于 <code>config</code> 表，重启后自动续跑；
+      线程状态从 <code>threads</code> 表恢复，旧 <code>focus_stack</code> 自动迁移。
+    </div>
+  </section>
+
+  <!-- ═══════════ 05 安全 ═══════════ -->
+  <section id="security">
+    <div class="sec-head"><span class="sec-no">05</span><h2>安全边界</h2></div>
+    <p class="sec-sub">默认只允许本机访问；局域网访问需要显式开启，并经过令牌或签名会话校验。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th style="width:190px">边界</th><th>机制</th><th style="width:230px">位置</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>HTTP 请求来源</td>
+            <td>拒绝 <code>Origin: null</code> 与 <code>Sec-Fetch-Site: cross-site</code>；Origin 必须与 Host 同源；仅 loopback 或私有网段可访问</td>
+            <td><code>api/request-security.js</code></td>
+          </tr>
+          <tr>
+            <td>局域网鉴权</td>
+            <td>Bearer Token 或 HMAC 签名的 HttpOnly 会话 Cookie（SameSite=Strict，12h），令牌比较使用 <code>timingSafeEqual</code></td>
+            <td><code>request-security.js</code></td>
+          </tr>
+          <tr>
+            <td>WebSocket 升级</td>
+            <td>路径白名单 + Origin 校验 + 局域网令牌 / 会话校验 + 空闲超时断开</td>
+            <td><code>api/websocket-security.js</code></td>
+          </tr>
+          <tr>
+            <td>静态资源</td>
+            <td>先 <code>path.resolve</code> 边界判断，再 <code>realpathSync</code> 二次校验，防符号链接逃逸；支持 Range 请求</td>
+            <td><code>api/routes/static.js</code></td>
+          </tr>
+          <tr>
+            <td>文件与命令沙箱</td>
+            <td>解析最近已存在路径前缀抵御 symlink/junction 逃逸；命令默认 cwd 固定在 sandbox；后台进程随应用退出清理</td>
+            <td><code>capabilities/sandbox.js</code> · <code>tools/shell.js</code></td>
+          </tr>
+          <tr>
+            <td>桌面端渲染隔离</td>
+            <td>所有窗口统一 <code>contextIsolation: true</code>、<code>nodeIntegration: false</code>，经 preload 暴露最小能力</td>
+            <td><code>electron/main.cjs</code></td>
+          </tr>
+          <tr>
+            <td>第三方 Webhook</td>
+            <td>飞书/企微/公众号前置 token 或签名校验；未配置密钥时返回 503/403 而非放行；微信带 5 分钟防重放窗口</td>
+            <td><code>social/webhooks.js</code></td>
+          </tr>
+          <tr>
+            <td>凭证存储</td>
+            <td>API 能力密钥优先 Electron <code>safeStorage</code>，否则 AES-256-GCM + 0600 独立主密钥；明文记录自动迁移</td>
+            <td><code>capabilities/secret-store.js</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout">
+      <b>已知待改进项（本次静态分析发现）：</b>
+      ① 动态工具市场用 <code>new Function</code> + 参数遮蔽执行工具代码，未阻止通过 <code>Function</code> 构造器逃逸，建议改为 worker/subprocess 隔离；
+      ② LLM Provider 的 API Key 以明文 JSON 存于 <code>llm/&lt;provider&gt;.json</code>（权限 0600），与已加密的 API 能力密钥策略不一致；
+      ③ 根目录遗留的旧 <code>main.cjs</code> 已与 <code>electron/main.cjs</code> 分叉且不被任何构建引用。
+    </div>
+  </section>
+
+  <!-- ═══════════ 06 运行 ═══════════ -->
+  <section id="run">
+    <div class="sec-head"><span class="sec-no">06</span><h2>运行与入口</h2></div>
+    <p class="sec-sub">
+      本次已在 macOS (arm64) 完成依赖安装与启动验证：Node 24 + Python 3.9（供 node-gyp 使用）构建 <code>better-sqlite3</code>，
+      Electron 33.4.11 通过镜像下载，桌面应用与本地服务均已正常运行。
+    </p>
+
+    <div class="table-wrap" style="margin-bottom:16px">
+      <table>
+        <thead><tr><th style="width:220px">命令</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td><code>npm start</code></td><td>启动 Electron 桌面应用（同时拉起本地 API 与主循环）</td></tr>
+          <tr><td><code>npm run start:backend</code></td><td>只启动本地后端（无 Electron 窗口）</td></tr>
+          <tr><td><code>npm run dev</code></td><td>开发模式，后端文件变更自动重启</td></tr>
+          <tr><td><code>npm run build:mac</code> / <code>build:win</code> / <code>build:linux</code></td><td>平台安装包构建</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th style="width:200px">入口</th><th style="width:110px">状态</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><code>http://127.0.0.1:3721/activation</code></td><td class="ok">200</td><td>首次配置 Provider / API Key（当前未激活）</td></tr>
+          <tr><td><code>http://127.0.0.1:3721/brain-ui</code></td><td class="warn">302</td><td>主界面；未激活时重定向到激活页</td></tr>
+          <tr><td><code>http://127.0.0.1:3721/status</code></td><td class="ok">200</td><td>运行状态：循环运行中、种子记忆 26 条</td></tr>
+          <tr><td><code>http://127.0.0.1:3721/events</code></td><td class="ok">200</td><td>SSE 事件流</td></tr>
+          <tr><td><code>POST /message</code></td><td>—</td><td>发送用户消息；需先完成激活</td></tr>
+          <tr><td><code>WS /scene</code></td><td>—</td><td>Scene 协议通道</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout good">
+      <b>启动实测：</b>发现 307 个已安装应用、3 个本地 Agent（Claude Code / Codex / Hermes）、加载 2 个 Agent Skill、
+      植入 26 条种子记忆；天气沿用缓存（Kwai Chung 22.37, 114.14），热点源本次返回 0 条。
+      语音唤醒耳朵窗口已运行；TUI 在非交互模式下自动跳过，改用 API 发消息。
+    </div>
+  </section>
+
+  <footer>
+    <span>Bailongma v2.2.156 · 架构与产品功能说明 · 基于源码静态分析与本地启动验证生成</span>
+    <span>2026-12-21 · 生成后未修改任何业务代码</span>
+  </footer>
+
+</div>
+</body>
+</html>

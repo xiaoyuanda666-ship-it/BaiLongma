@@ -34,6 +34,7 @@ import { execInstallSoftware, listSoftwareInstallJobs } from './tools/software-i
 import { execDowngradeMemory, execMergeMemories, execProbeMemory, execRecallMemory, execSearchMemory, execSkipConsolidation, execSkipRecognition, execUpsertMemory } from './tools/memory.js'
 import { execImportKnowledge, execInspectKnowledgeSource, execManageKnowledgeRegion, execSearchKnowledge } from './tools/knowledge.js'
 import { execManageReminder } from './tools/reminders.js'
+import { execManagePerson, execLogCommitment, execDraftMessage } from './tools/person-agent.js'
 import { execGenerateImage, execGenerateLyrics, execGenerateMusic, execMediaMode, execMusic, execSpeak } from './tools/media.js'
 import { execAnalyzeImage, execManageApiCapability, execRunApiCapability } from './tools/api-capability.js'
 import { execManageRule } from './tools/rules.js'
@@ -328,6 +329,12 @@ async function executeToolUnchecked(name, args, context = {}) {
         return await execManageReminder(args, context)
       case 'manage_prefetch_task':
         return execManagePrefetchTask(args)
+      case 'manage_person':
+        return execManagePerson(args, context)
+      case 'log_commitment':
+        return execLogCommitment(args, context)
+      case 'draft_message':
+        return execDraftMessage(args, context)
       case 'manage_rule':
         return execManageRule(args)
       case 'manage_information_subscription':

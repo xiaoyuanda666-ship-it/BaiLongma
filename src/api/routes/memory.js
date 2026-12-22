@@ -4,6 +4,7 @@ import {
   getRecentRecallAudits,
   getExtractAuditStats,
   getRecallAuditStats,
+  getMessageRetractionsByConversationIds,
 } from '../../db.js'
 import { isRunning } from '../../control.js'
 import { getQuotaStatus } from '../../quota.js'
@@ -141,11 +142,24 @@ export async function handleMemoryRoutes(req, res, url) {
         ? [includeSystemSignals ? 1 : 0, beforeId, limit]
         : [includeSystemSignals ? 1 : 0, limit]
     ))
-    jsonResponse(res, 200, rows.reverse().map(row => (
-      row.role === 'jarvis'
-        ? { ...row, content: stripAssistantHistoryLabels(row.content) }
-        : row
-    )))
+    const retractions = getMessageRetractionsByConversationIds(rows.filter(row => row.role === 'jarvis').map(row => row.id))
+    jsonResponse(res, 200, rows.reverse().map(row => {
+      const retraction = row.role === 'jarvis' ? retractions.get(Number(row.id)) : null
+      return {
+        ...(row.role === 'jarvis'
+          ? { ...row, content: stripAssistantHistoryLabels(row.content) }
+          : row),
+        ...(retraction
+          ? {
+              retracted: true,
+              retract_status: retraction.status,
+              retract_scope: retraction.scope,
+              retract_error: retraction.error || '',
+              retracted_at: retraction.createdAt,
+            }
+          : {}),
+      }
+    }))
     return true
   }
 

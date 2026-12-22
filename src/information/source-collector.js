@@ -1,5 +1,5 @@
 import { compileInformationContextFrame } from './context-frame.js'
-import { informationSourceRegistry } from './source-registry.js'
+import { createSourceAbortRace, informationSourceRegistry } from './source-registry.js'
 
 function requestedSet(values = []) {
   return new Set((Array.isArray(values) ? values : [])
@@ -35,6 +35,23 @@ function countBy(values = [], keyOf) {
   return counts
 }
 
+/**
+ * Runs a whole collection batch under one abort listener instead of one per
+ * source, so the shared turn signal never exceeds the EventTarget listener limit.
+ * @template T
+ * @param {AbortSignal|null|undefined} signal
+ * @param {(abortRace: { promise: Promise<never>, cleanup: () => void }|null) => Promise<T>} run
+ * @returns {Promise<T>}
+ */
+async function runWithSharedAbortRace(signal, run) {
+  const abortRace = createSourceAbortRace(signal)
+  try {
+    return await run(abortRace)
+  } finally {
+    abortRace?.cleanup()
+  }
+}
+
 export async function collectInformationSources({
   registry = informationSourceRegistry,
   request = {},
@@ -49,10 +66,10 @@ export async function collectInformationSources({
     && (requestedDomains.size === 0 || requestedDomains.has(source.domain))
   ))
 
-  const results = await Promise.all(sources.map(async source => {
+  const results = await runWithSharedAbortRace(sources.length > 0 ? request.signal : null, abortRace => Promise.all(sources.map(async source => {
     const startedAt = Date.now()
     try {
-      const items = await registry.collect(source.id, request)
+      const items = await registry.collect(source.id, request, { abortRace })
       for (const item of items) {
         if (item.authorship === 'user' || item.semanticKind === 'user_input') {
           throw new Error(`pull source "${source.id}" cannot emit user input`)
@@ -78,7 +95,7 @@ export async function collectInformationSources({
         error: String(error?.message || error).slice(0, 500),
       }
     }
-  }))
+  })))
 
   const candidates = results.flatMap(result => (
     result.items.map(item => sourceCandidate(item, result.source))

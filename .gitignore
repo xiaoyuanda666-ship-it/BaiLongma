@@ -16,6 +16,10 @@ pids
 *.seed
 *.pid.lock
 
+# Local user credentials and test artifacts
+config.json
+.dev-test/
+
 sandbox
 data
 voice/*.json

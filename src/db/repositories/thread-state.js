@@ -83,7 +83,12 @@ export function loadThreadState() {
   try {
     const threadRows = db.prepare(`SELECT * FROM threads`).all()
     if (threadRows.length === 0) return null
-    const commitmentRows = db.prepare(`SELECT * FROM commitments WHERE status = 'open'`).all()
+    // Person-bound promises (person_id set) live alongside thread commitments in
+    // the same table, but they belong to a relationship rather than a thread.
+    // Excluding them here keeps the in-memory thread model about threads only;
+    // saveThreadState never deletes rows it does not know about, and its upsert
+    // does not touch person_id/due_at, so those rows are unaffected either way.
+    const commitmentRows = db.prepare(`SELECT * FROM commitments WHERE status = 'open' AND person_id IS NULL`).all()
     const openThreadIds = new Set(commitmentRows.map(r => r.thread_id))
     const cutoff = Date.now() - THREAD_LOAD_WINDOW_MS
     const threads = threadRows

@@ -18,6 +18,8 @@ import { createPreparedActivationStore } from './api/activation-draft.js'
 import { handleAdminRoutes } from './api/routes/admin.js'
 import { handleBrowserPreviewRoutes } from './api/routes/browser-preview.js'
 import { handleEmbeddingRoutes } from './api/routes/embedding.js'
+import { handleDraftRoutes } from './api/routes/drafts.js'
+import { handlePersonAgentRoutes } from './api/routes/person-agent.js'
 import { handleEventRoutes } from './api/routes/events.js'
 import { handleMediaRoutes } from './api/routes/media.js'
 import { handleMapRoutes } from './api/routes/map.js'
@@ -101,6 +103,8 @@ async function dispatchHttpRoutes(req, res, url, context) {
   if (await handleEventRoutes(req, res, url)) return true
   if (await handleBrowserPreviewRoutes(req, res, url, context)) return true
   if (await handleMemoryRoutes(req, res, url)) return true
+  if (await handleDraftRoutes(req, res, url)) return true
+  if (await handlePersonAgentRoutes(req, res, url, context)) return true
   if (await handleKnowledgeRoutes(req, res, url)) return true
   if (await handlePanelRoutes(req, res, url, context)) return true
   if (await handleMediaRoutes(req, res, url)) return true

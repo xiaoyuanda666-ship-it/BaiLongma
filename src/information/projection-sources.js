@@ -1,4 +1,5 @@
 import { informationSourceRegistry } from './source-registry.js'
+import { projectBackgroundJobs } from './job-projection.js'
 
 const initializedRegistries = new WeakSet()
 
@@ -464,6 +465,43 @@ export function ensureBuiltinProjectionInformationSources({ registry = informati
     collect: request => (request.constraintsProjection || [])
       .filter(constraint => cleanText(constraint?.content))
       .map((constraint, index) => projectConstraint(constraint, request, index)),
+  }))
+
+  registered.push(registry.register({
+    id: 'job:background-state',
+    kind: 'snapshot',
+    domain: 'task',
+    topics: ['job.background_state'],
+    description: 'Background jobs currently running or recently finished, bucketed by whether a human decision is needed. Awareness only: this source never pushes a message.',
+    sensitivity: 'private',
+    timeoutMs: 250,
+    maxItems: 1,
+    maxChars: 8_000,
+    rank: 74,
+    match: request => !!request.jobProjection,
+    collect: request => {
+      const now = observedAt(request)
+      const jobs = projectBackgroundJobs(request.jobProjection?.jobs || [])
+      const active = jobs.counts.needsUser + jobs.counts.attention + jobs.counts.inProgress
+      return {
+        topic: 'job.background_state',
+        subject: {},
+        authorship: 'system',
+        semanticKind: 'task_state',
+        payload: {
+          active: active > 0,
+          counts: jobs.counts,
+          needsUser: jobs.needsUser,
+          attention: jobs.attention,
+          inProgress: jobs.inProgress,
+        },
+        occurredAt: now,
+        observedAt: now,
+        priority: 72,
+        sensitivity: 'private',
+        trust: 'authoritative',
+      }
+    },
   }))
 
   registered.push(registry.register({

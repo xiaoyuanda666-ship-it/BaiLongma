@@ -1,6 +1,12 @@
 import { nowTimestamp } from './time.js'
-import { normalizeConversationPartyId, upsertEntity, insertConversation } from './db.js'
-import { resolveCanonicalUserId } from './identity.js'
+import {
+  normalizeConversationPartyId,
+  upsertEntity,
+  insertConversation,
+  findPersonByExternalId,
+  markPersonInteraction,
+} from './db.js'
+import { resolveCanonicalUserId, normalizeChannel } from './identity.js'
 import { enqueueMessage } from './queue.js'
 import { shadowPublishInboundEntry } from './information/shadow-publisher.js'
 import { createPerformanceTrace, measurePerformance, runWithPerformanceTrace } from './runtime/performance-trace.js'
@@ -66,6 +72,26 @@ function persistInboundEntry(rawFromId, content, channel = 'TUI', meta = {}, { p
     priority,
     queueName,
     ...meta,
+  }
+
+  // Person Agent Phase 2: an inbound message from a channel identity that is
+  // bound to a relationship record is real contact, so it refreshes that
+  // person's cadence clock. Unbound identities (the common case today, since
+  // SINGLE_USER_MODE folds every external id into the primary user) change
+  // nothing. Failures must never break message ingress.
+  if (externalPartyId) {
+    try {
+      // person_channels stores the normalized channel label (WECHAT, FEISHU, …),
+      // while ingress carries raw values such as WECHAT_CLAWBOT. Normalize before
+      // the lookup, otherwise a bound identity would never be recognised.
+      const person = findPersonByExternalId({
+        channel: normalizeChannel(channel),
+        externalId: externalPartyId,
+      })
+      if (person) markPersonInteraction(person.id, timestamp)
+    } catch (error) {
+      console.warn('[person] cadence update failed:', error?.message || error)
+    }
   }
 
   // Persist-only resources enter Information Core as wake=never deliveries.

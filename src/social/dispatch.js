@@ -129,6 +129,35 @@ async function sendClawbot({ userId }, message) {
   return sendClawbotMessage(userId, message)
 }
 
+async function sendDiscordDelete({ channelId }, messageId) {
+  const token = env('DISCORD_BOT_TOKEN')
+  if (!token) return { ok: false, supported: false, reason: 'DISCORD_BOT_TOKEN not configured' }
+  if (!messageId) {
+    return { ok: false, supported: false, reason: 'Discord message id was not recorded, so external recall cannot be attempted' }
+  }
+  const res = await requestJson(
+    `https://discord.com/api/v10/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}`,
+    { method: 'DELETE', headers: { Authorization: `Bot ${token}` } },
+  )
+  if (!res.ok) throw new Error(`Discord recall failed HTTP ${res.status}: ${res.text}`)
+  return { ok: true, platform: 'discord' }
+}
+
+async function recallFeishuMessage(messageId) {
+  if (!messageId) {
+    return { ok: false, supported: false, reason: 'Feishu message id was not recorded, so external recall cannot be attempted' }
+  }
+  const token = await getFeishuTenantToken()
+  const res = await requestJson(
+    `https://open.feishu.cn/open-apis/im/v1/messages/${encodeURIComponent(messageId)}`,
+    { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } },
+  )
+  if (!res.ok || (res.data?.code && res.data.code !== 0)) {
+    throw new Error(`Feishu recall failed: ${res.text}`)
+  }
+  return { ok: true, platform: 'feishu' }
+}
+
 export async function dispatchSocialMessage(targetId, payload) {
   const target = parseSocialTarget(targetId)
   if (!target) return null
@@ -146,5 +175,33 @@ export async function dispatchSocialMessage(targetId, payload) {
       return sendClawbot(target, message)
     default:
       return null
+  }
+}
+
+/**
+ * Best-effort external recall. Connectors without a recall API return
+ * `{ ok: false, supported: false }` instead of throwing; network/HTTP failures
+ * throw and are turned into a local-only retraction by the caller.
+ */
+export async function dispatchSocialRetract(targetId, { messageId = '' } = {}) {
+  const target = parseSocialTarget(targetId)
+  if (!target) {
+    return { ok: false, supported: false, reason: 'external target is not recognized by a supported connector' }
+  }
+  switch (target.platform) {
+    case 'discord':
+      return sendDiscordDelete(target, messageId)
+    case 'feishu':
+      return recallFeishuMessage(messageId)
+    case 'wechat-official':
+    case 'wecom-webhook':
+    case 'wechat-clawbot':
+      return {
+        ok: false,
+        supported: false,
+        reason: `${target.platform} message recall is not supported by this connector`,
+      }
+    default:
+      return { ok: false, supported: false, reason: `unsupported external platform: ${target.platform}` }
   }
 }

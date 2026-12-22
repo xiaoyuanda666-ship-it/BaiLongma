@@ -1151,6 +1151,16 @@ export const config = {
     defaultIntervalMinutes: 20,
     updatedAt: null,
   },
+  // Person Agent Phase 3: when enabled, send_message targets outside the
+  // current conversation must be turned into drafts and explicitly confirmed.
+  // Phase 4: autoSend stays off until the user explicitly enables it.
+  personAgent: {
+    enabled: true,
+    autoSend: {
+      enabled: false,
+      updatedAt: null,
+    },
+  },
   provider: null,
   apiFormat: DEFAULT_LLM_API_FORMAT,
   reasoningControl: 'omit',
@@ -1218,6 +1228,16 @@ if (parsedConfig) {
       config.tickInterval = config.heartbeat.defaultIntervalMinutes * 60 * 1000
     }
     if (typeof heartbeat.updatedAt === 'string') config.heartbeat.updatedAt = heartbeat.updatedAt
+  }
+  if (parsedConfig.personAgent && typeof parsedConfig.personAgent === 'object') {
+    if (typeof parsedConfig.personAgent.enabled === 'boolean') {
+      config.personAgent.enabled = parsedConfig.personAgent.enabled
+    }
+    const autoSend = parsedConfig.personAgent.autoSend
+    if (autoSend && typeof autoSend === 'object') {
+      if (typeof autoSend.enabled === 'boolean') config.personAgent.autoSend.enabled = autoSend.enabled
+      if (typeof autoSend.updatedAt === 'string') config.personAgent.autoSend.updatedAt = autoSend.updatedAt
+    }
   }
   if (parsedConfig.security && typeof parsedConfig.security === 'object') {
     const s = parsedConfig.security
@@ -1730,6 +1750,33 @@ export function setHeartbeatConfig(updates = {}) {
   config.heartbeat = next
   config.tickInterval = next.defaultIntervalMinutes * 60 * 1000
   return getHeartbeatConfig()
+}
+
+export function getPersonAgentAutoSendConfig() {
+  return {
+    enabled: config.personAgent?.autoSend?.enabled === true,
+    updatedAt: config.personAgent?.autoSend?.updatedAt || null,
+  }
+}
+
+export function setPersonAgentAutoSendConfig(updates = {}) {
+  if (typeof updates.enabled !== 'boolean') {
+    throw new Error('personAgent autoSend.enabled must be a boolean')
+  }
+  const before = getPersonAgentAutoSendConfig()
+  if (before.enabled === updates.enabled) return before
+  const nextAutoSend = {
+    enabled: updates.enabled,
+    updatedAt: nowTimestamp(),
+  }
+  const nextPersonAgent = {
+    ...(config.personAgent || {}),
+    enabled: config.personAgent?.enabled !== false,
+    autoSend: nextAutoSend,
+  }
+  patchConfig({ personAgent: nextPersonAgent })
+  config.personAgent = nextPersonAgent
+  return getPersonAgentAutoSendConfig()
 }
 
 export function getSecurity() {

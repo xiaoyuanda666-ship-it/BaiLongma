@@ -943,4 +943,22 @@ export default Object.freeze({
   "format.updateCurrent": "Up to date: {version}",
   "format.updateFailed": "Update failed: {error}",
   "format.downloadFailed": "Download failed: {error}",
+
+  "drafts.title": "Pending drafts",
+  "drafts.hint": "These messages have not been sent. They leave only after you confirm them through the existing delivery chain.",
+  "drafts.recipient": "To: {target}",
+  "drafts.channel": "Channel: {channel}",
+  "drafts.autoChannel": "Auto",
+  "drafts.confirm": "Confirm & send",
+  "drafts.cancel": "Cancel",
+  "drafts.working": "Working…",
+  "drafts.loadFailed": "Failed to load pending drafts: {error}",
+  "drafts.confirmFailed": "Confirm failed: {error}",
+  "drafts.cancelFailed": "Cancel failed: {error}",
+
+  "chat.retract": "Retract",
+  "chat.retracting": "Retracting…",
+  "chat.retracted": "Retracted",
+  "chat.retractedLocalOnly": "Retracted locally only (external platform did not recall)",
+  "chat.retractFailed": "Retract failed: {error}",
 });

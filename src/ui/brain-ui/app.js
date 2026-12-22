@@ -10,6 +10,7 @@ import { initHotspot, toggleHotspot, setHotspotMode } from "./hotspot.js";
 import { initWorldcup, toggleWorldcup, setWorldcupMode } from "./worldcup.js";
 import { initTyphoon, toggleTyphoon, setTyphoonMode } from "./typhoon.js";
 import { cancelPersonCardAssistantEnrichment, enrichVisiblePersonCardFromText, initPersonCard, setPersonCardMode } from "./person-card.js";
+import { initDrafts, refreshDrafts } from "./drafts.js";
 import { initDocPanel, setDocPanelMode } from "./doc.js";
 import { initKnowledgePanel, setKnowledgeCortexMode } from "./knowledge.js";
 import { initWechatPopup, showWechatPopup } from "./wechat-popup.js";
@@ -1991,6 +1992,7 @@ function connectSSE() {
     setConnectionState(t("runtime.connected"), true);
     setHeartbeatConnection("alive", formatHeartbeatInterval());
     chat?.restoreChatHistory?.();
+    void refreshDrafts();
     voiceDiag("sse-open", { last_event_id: lastEventId || "none" });
   };
 
@@ -2026,6 +2028,12 @@ function handle({ type, data = {}, ts = null }) {
   switch (type) {
     case "heartbeat_settings_updated":
       applyHeartbeatConfig(data);
+      break;
+    case "draft_updated":
+      void refreshDrafts();
+      break;
+    case "message_retracted":
+      chat?.markMessageRetracted?.(data.conversation_id ?? data.conversationId, data);
       break;
     case "message_received": {
       clientRequestPerformance.correlate(data);
@@ -3390,6 +3398,7 @@ loadHeartbeatMonitorSettings();
 loadBrainUiHistory().finally(connectSSE);
 loadAgentProfile();
 initPersonCard();
+initDrafts();
 initDocPanel().catch((err) => console.warn('[DocPanel] init failed:', err));
 initKnowledgePanel();
 chat.restoreChatHistory();

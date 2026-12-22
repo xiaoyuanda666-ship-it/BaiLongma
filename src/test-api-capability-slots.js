@@ -4,6 +4,7 @@
 
 import fs from 'fs'
 import path from 'path'
+import { getEventListeners } from 'node:events'
 import {
   KIMI_VISION_SLOT_ID,
   configureApiCapabilitySlot,
@@ -162,6 +163,17 @@ Example key: sk-xxxxxxxxxxxxxxxxxxxxxxxx
     assert(run.result?.saw_api_key === true, 'runner receives credential through environment')
     assert(run.result?.echoed_api_key === '[redacted]', 'runner stdout cannot echo API key back into tool result')
     assert(!JSON.stringify(run).includes('sk-liveGenericCapabilityKeyForChecks1234567890'), 'run result does not contain API key plaintext')
+
+    const sharedController = new AbortController()
+    for (let i = 0; i < 20; i++) {
+      const repeatedRun = parseJson(await execRunApiCapability({
+        slot_id: videoSlotId,
+        args: { prompt: `listener cleanup check ${i}` },
+      }, { signal: sharedController.signal }))
+      assert(repeatedRun?.ok === true, `shared signal capability run ${i + 1} succeeds`, JSON.stringify(repeatedRun))
+      assert(getEventListeners(sharedController.signal, 'abort').length === 0,
+        `shared signal has no abort listener after capability run ${i + 1}`)
+    }
   }
 
   {

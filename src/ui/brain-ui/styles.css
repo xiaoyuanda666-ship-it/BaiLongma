@@ -6227,3 +6227,147 @@ body.typhoon-mode .console > #voice-panel .voice-transcript { flex: 1; max-width
 
 .dp-paragraph { margin-bottom: 22px; }
 .dp-paragraph:last-child { margin-bottom: 0; }
+
+/* Person Agent Phase 3: pending-confirmation draft tray above the input row. */
+.draft-tray {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 38vh;
+  overflow-y: auto;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--warm) 5%, transparent);
+}
+.draft-tray[hidden] { display: none; }
+.draft-tray-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.draft-tray-title {
+  color: var(--warm);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+.draft-tray-hint {
+  color: var(--ink2);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.draft-tray-error {
+  color: var(--danger);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.draft-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+}
+.draft-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font: 10px var(--mono);
+  color: var(--ink2);
+}
+.draft-card-recipient {
+  color: var(--ink);
+  font-weight: 600;
+}
+.draft-card-content {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.draft-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.draft-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 11px;
+  cursor: pointer;
+}
+.draft-btn:focus-visible {
+  outline: 2px solid var(--cool);
+  outline-offset: 2px;
+}
+.draft-confirm-btn {
+  border-color: color-mix(in srgb, var(--warm) 55%, var(--line-strong));
+  color: var(--warm);
+}
+.draft-confirm-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--warm) 15%, transparent);
+}
+.draft-cancel-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+.draft-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.msg-retracted {
+  opacity: 0.72;
+  border-style: dashed;
+}
+.msg-retracted .msg-body {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--ink2) 65%, transparent);
+}
+.msg-retract-note {
+  margin-top: 6px;
+  font: 10px var(--mono);
+  color: var(--warm);
+}
+.msg-retracted[data-retract-status="local_only"] .msg-retract-note {
+  color: var(--ink2);
+}
+.msg-retract-btn {
+  margin-top: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink2);
+  font: 10px var(--mono);
+  cursor: pointer;
+}
+.msg-retract-btn:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: currentColor;
+}
+.msg-retract-btn:focus-visible {
+  outline: 2px solid var(--cool);
+  outline-offset: 2px;
+}
+.msg-retract-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.msg-retract-error {
+  margin-top: 4px;
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}

@@ -3,6 +3,33 @@ import { createInformationItem, normalizeInformationTopic } from './envelope.js'
 const SOURCE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9:._/-]{0,159}$/
 const SOURCE_KINDS = new Set(['event', 'snapshot', 'query'])
 
+/**
+ * One abort listener shared by every source in a collection batch.
+ * Registering a listener per source would exceed the EventTarget listener
+ * limit (10) as soon as a batch matches more than ten sources.
+ * @param {AbortSignal|null|undefined} signal
+ * @returns {{ promise: Promise<never>, cleanup: () => void }|null}
+ */
+export function createSourceAbortRace(signal) {
+  if (!signal) return null
+  let abortHandler = null
+  const promise = new Promise((_, reject) => {
+    abortHandler = () => {
+      const error = new Error(String(signal.reason || 'information source collection aborted'))
+      error.name = 'AbortError'
+      reject(error)
+    }
+    if (signal.aborted) abortHandler()
+    else signal.addEventListener('abort', abortHandler, { once: true })
+  })
+  return {
+    promise,
+    cleanup() {
+      if (abortHandler) signal.removeEventListener('abort', abortHandler)
+    },
+  }
+}
+
 function normalizeLegacyComponents(values = []) {
   return Object.freeze([...new Set((Array.isArray(values) ? values : [])
     .map(value => String(value || '').trim())
@@ -66,30 +93,26 @@ export class InformationSourceRegistry {
     })
   }
 
-  async collect(id, request = {}) {
+  /**
+   * @param {string} id
+   * @param {object} [request]
+   * @param {{ abortRace?: { promise: Promise<never>, cleanup: () => void }|null }} [options]
+   *   `abortRace` lets a batch share one abort listener; without it this call owns one.
+   */
+  async collect(id, request = {}, options = {}) {
     const source = this.get(id)
     if (!source) throw new Error(`unknown information source "${id}"`)
     if (source.kind === 'event') throw new Error(`event source "${id}" cannot be collected`)
 
     let timer
-    let abortHandler = null
     const timeout = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error(`information source "${id}" timed out`)), source.timeoutMs)
     })
-    const abort = request.signal
-      ? new Promise((_, reject) => {
-          abortHandler = () => {
-            const error = new Error(String(request.signal.reason || 'information source collection aborted'))
-            error.name = 'AbortError'
-            reject(error)
-          }
-          if (request.signal.aborted) abortHandler()
-          else request.signal.addEventListener('abort', abortHandler, { once: true })
-        })
-      : null
+    const ownedAbortRace = options.abortRace ? null : createSourceAbortRace(request.signal)
+    const abortRace = options.abortRace || ownedAbortRace
     try {
       const pending = [Promise.resolve().then(() => source.collect(request)), timeout]
-      if (abort) pending.push(abort)
+      if (abortRace) pending.push(abortRace.promise)
       const raw = await Promise.race(pending)
       const values = Array.isArray(raw) ? raw : (raw == null ? [] : [raw])
       const items = values.slice(0, source.maxItems).map((value, index) => {
@@ -123,7 +146,7 @@ export class InformationSourceRegistry {
       return items
     } finally {
       clearTimeout(timer)
-      if (abortHandler) request.signal?.removeEventListener('abort', abortHandler)
+      ownedAbortRace?.cleanup()
     }
   }
 }

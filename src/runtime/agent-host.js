@@ -65,6 +65,7 @@ import { hasVerifiedScheduledDelivery } from './scheduled-tasks.js'
 import { parseMarkers } from './markers.js'
 import { createConsciousnessLoop } from './consciousness-loop.js'
 import { buildAutonomousTickDirections } from './tick-policy.js'
+import { loadPersonAgentDigest, formatPersonAgentDigest } from '../person-agent/cadence.js'
 import { buildStrictEvaluationContext, resolveStrictEvaluationMode } from './strict-evaluation.js'
 import { filterMemoriesForActionContract, resolveActionContractForTurn } from './action-contract.js'
 import { refreshUserProfile } from '../profile/infer.js'
@@ -74,6 +75,7 @@ import { scheduleSceneSurfaceRemoval } from '../scene/transient-surfaces.js'
 import { createAwakeningManager } from '../awakening.js'
 import { createTaskManager } from '../task-manager.js'
 import { installBrowserDownloadEventSink, notifyBrowserDownloadJobImportantEvent } from '../browser-download-events.js'
+import { broadcastWaitingUserJobsOnStartup } from '../startup-job-broadcast.js'
 import { getBackgroundJobManager } from '../background-job-manager.js'
 import { BrowserDownloadTaskRunner } from '../browser-download-task-runner.js'
 import { configureBrowserDownloadTaskStarter } from '../capabilities/tools/browser-download-task.js'
@@ -119,6 +121,23 @@ export async function createAgentRuntime({
   configureBrowserDownloadJobRecovery(jobId => browserDownloadTaskRunner.retryTask(jobId))
   for (const recoveredJob of backgroundJobManager.recoverInterruptedJobs()) {
     notifyBrowserDownloadJobImportantEvent(recoveredJob, 'interrupted', { jobManager: backgroundJobManager })
+  }
+  // Jobs already parked in `waiting_user` before this process started cannot be
+  // announced by the live path — that transition happened in the previous
+  // process. Announce them once here so a restart never silently drops a job that
+  // is blocked on the user. The notifier's persisted `notifiedEvents` keeps this
+  // from double-announcing a job the live path already reported.
+  try {
+    broadcastWaitingUserJobsOnStartup({
+      jobManager: backgroundJobManager,
+      notifyFn: (job, importantType, extra) =>
+        notifyBrowserDownloadJobImportantEvent(job, importantType, {
+          ...extra,
+          jobManager: backgroundJobManager,
+        }),
+    })
+  } catch (error) {
+    console.warn('[agent-host] startup job broadcast failed:', error?.message || error)
   }
 
   const { startupSkills, geoResult } = await prepareRuntime({ reportStartupProgress })
@@ -994,6 +1013,16 @@ export async function createAgentRuntime({
             tickerStatus: getTickerStatus(),
           }))
         }
+        // Person Agent Phase 2: report relationship cadence and due promises as
+        // context. It is empty when no person has a cadence or deadline, so the
+        // heartbeat prompt is unchanged for users who never set one. Reporting
+        // is not permission to message anyone; send_message stays allowlisted.
+        try {
+          const personDigestText = formatPersonAgentDigest(loadPersonAgentDigest())
+          if (personDigestText) directions.push(personDigestText)
+        } catch (error) {
+          console.warn('[person] cadence digest failed:', error?.message || error)
+        }
       }
       if (isScheduledTask) {
         directions.unshift(
@@ -1343,6 +1372,9 @@ export async function createAgentRuntime({
         taskProjection: {
           task: state.task || '',
           steps: state.taskSteps || [],
+        },
+        jobProjection: {
+          jobs: backgroundJobManager.listJobs({ includeTerminal: true }),
         },
         signal: controller.signal,
         now: new Date(),

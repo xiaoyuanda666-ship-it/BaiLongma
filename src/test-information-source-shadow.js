@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { getEventListeners } from 'node:events'
 
 delete process.env.BAILONGMA_INFORMATION_SOURCE_SHADOW
 
@@ -95,6 +96,42 @@ const abortedCollection = await collectInformationSources({
 })
 assert.equal(abortedCollection.audit.failedSourceCount, 1)
 assert.match(abortedCollection.audit.sourceErrorsById['runtime:test-abort'], /newer turn arrived/)
+
+{
+  const batchRegistry = new InformationSourceRegistry()
+  const releaseSources = []
+  for (let i = 0; i < 19; i++) {
+    batchRegistry.register({
+      id: `runtime:listener-check-${i}`,
+      kind: 'query',
+      domain: 'runtime',
+      topics: ['runtime.listener_check'],
+      timeoutMs: 5_000,
+      match: () => true,
+      collect: () => new Promise(resolve => releaseSources.push(resolve)),
+    })
+  }
+  const batchController = new AbortController()
+  const batchPromise = collectInformationSources({
+    registry: batchRegistry,
+    request: { now, signal: batchController.signal },
+  })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(
+    getEventListeners(batchController.signal, 'abort').length,
+    1,
+    'a batch shares exactly one abort listener across all sources',
+  )
+  assert.equal(releaseSources.length, 19, 'all matched sources start collecting')
+  for (const release of releaseSources) release([])
+  const batchCollection = await batchPromise
+  assert.equal(batchCollection.results.filter(result => result.ok).length, 19, 'every source in the batch completes')
+  assert.equal(
+    getEventListeners(batchController.signal, 'abort').length,
+    0,
+    'the shared abort listener is removed after the batch settles',
+  )
+}
 
 const frame = compileInformationSourceFrame(collection, { now })
 assert.equal(frame.userInputs.current, null)

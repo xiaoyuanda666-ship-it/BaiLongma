@@ -421,7 +421,13 @@ export function initChat({
             const label = friendlyChannelLabel(r.channel) || r.from_id;
             return { role: "external", text: r.content, label, messageId: r.id, timestamp: r.timestamp };
           }
-          return { role: r.role, text: r.content, messageId: r.id, timestamp: r.timestamp, channel };
+          const retraction = r.retracted ? {
+            retracted: true,
+            retractStatus: r.retract_status || "",
+            retractScope: r.retract_scope || "",
+            retractError: r.retract_error || "",
+          } : {};
+          return { role: r.role, text: r.content, messageId: r.id, timestamp: r.timestamp, channel, ...retraction };
         });
       return { messages, rowCount: rows.length };
     } catch { return null; }
@@ -460,6 +466,10 @@ export function initChat({
       resources = [],
       resourceState = "",
       resourceDetail = "",
+      retracted = false,
+      retractStatus = "",
+      retractScope = "",
+      retractError = "",
     } = options;
     const isResourceMessage = String(channel || "").toUpperCase() === "RESOURCE" || resources.length > 0;
     const defaultLabel = isResourceMessage
@@ -501,6 +511,16 @@ export function initChat({
     div.appendChild(isResourceMessage
       ? createResourceMessageBody(resources, resourceState || "pending", resourceDetail)
       : createMarkdownBody(text));
+    const isRetracted = retracted === true || (normalizedId && retractedMessageIds.has(normalizedId));
+    if (isRetracted) {
+      applyRetractionState(div, {
+        status: retractStatus || "retracted",
+        scope: retractScope || "local",
+        error: retractError || "",
+      });
+    } else if (role === "jarvis" && normalizedId) {
+      addRetractButton(div, normalizedId);
+    }
     if (prepend) chatMessages.insertBefore(div, chatMessages.firstChild);
     else chatMessages.appendChild(div);
 
@@ -589,6 +609,96 @@ export function initChat({
     }
   }
 
+  const retractingMessageIds = new Set();
+  const retractedMessageIds = new Set();
+
+  function retractionStateFromData(data = {}) {
+    const retraction = data?.retraction && typeof data.retraction === "object" ? data.retraction : {};
+    return {
+      status: retraction.status || data.retract_status || data.status || "retracted",
+      scope: retraction.scope || data.retract_scope || data.scope || "local",
+      error: retraction.error || data.retract_error || data.error || "",
+    };
+  }
+
+  function applyRetractionState(element, { status = "retracted", scope = "local", error = "" } = {}) {
+    if (!element) return false;
+    const localOnly = status === "local_only";
+    element.classList.add("msg-retracted");
+    element.dataset.retractStatus = status;
+    element.dataset.retractScope = scope;
+    element.querySelector(".msg-retract-btn")?.remove();
+    element.querySelector(".msg-retract-error")?.remove();
+    let note = element.querySelector(".msg-retract-note");
+    if (!note) {
+      note = document.createElement("div");
+      note.className = "msg-retract-note";
+      element.appendChild(note);
+    }
+    note.textContent = localOnly ? t("chat.retractedLocalOnly") : t("chat.retracted");
+    note.title = error || "";
+    return true;
+  }
+
+  function addRetractButton(element, messageId) {
+    if (!element || element.querySelector(".msg-retract-btn")) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "msg-retract-btn";
+    button.textContent = t("chat.retract");
+    button.setAttribute("aria-label", t("chat.retract"));
+    button.addEventListener("click", () => void retractMessage(messageId, element, button));
+    element.appendChild(button);
+  }
+
+  async function retractMessage(messageId, element, button) {
+    const id = normalizeMessageId(messageId);
+    if (!id || retractingMessageIds.has(id)) return false;
+    retractingMessageIds.add(id);
+    button.disabled = true;
+    button.textContent = t("chat.retracting");
+    try {
+      const response = await fetch(`${apiBase}/messages/${encodeURIComponent(id)}/retract`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({}),
+      });
+      let data = {};
+      try { data = await response.json(); } catch {}
+      if (!response.ok || data?.ok !== true) {
+        throw new Error(data?.error || `HTTP ${response.status}`);
+      }
+      applyRetractionState(element, retractionStateFromData(data));
+      return true;
+    } catch (error) {
+      if (element?.classList.contains("msg-retracted")) return true;
+      if (button?.isConnected) {
+        button.disabled = false;
+        button.textContent = t("chat.retract");
+      }
+      let errorEl = element?.querySelector(".msg-retract-error");
+      if (element && !errorEl) {
+        errorEl = document.createElement("div");
+        errorEl.className = "msg-retract-error";
+        errorEl.setAttribute("role", "alert");
+        element.appendChild(errorEl);
+      }
+      if (errorEl) errorEl.textContent = t("chat.retractFailed", { error: error?.message || String(error) });
+      return false;
+    } finally {
+      retractingMessageIds.delete(id);
+    }
+  }
+
+  function markMessageRetracted(conversationId, data = {}) {
+    const id = normalizeMessageId(conversationId ?? data?.conversation_id ?? data?.conversationId);
+    if (!id) return false;
+    retractedMessageIds.add(id);
+    const element = chatMessages.querySelector(`[data-message-id="${CSS.escape(id)}"]`);
+    if (!element) return false;
+    return applyRetractionState(element, retractionStateFromData(data));
+  }
+
   function restoreChatHistory() {
     if (historySyncPromise) return historySyncPromise;
     historySyncPromise = fetchChatHistory().then(page => {
@@ -605,6 +715,10 @@ export function initChat({
         channel: i.channel,
         resources: i.resources || [],
         resourceState: i.resourceState || "",
+        retracted: i.retracted === true,
+        retractStatus: i.retractStatus || "",
+        retractScope: i.retractScope || "",
+        retractError: i.retractError || "",
       }));
       if (!historyInitialized || !oldestHistoryId) {
         oldestHistoryId = normalizeMessageId(messages[0]?.messageId);
@@ -1329,6 +1443,7 @@ export function initChat({
       const body = createMarkdownBody(text);
       liveEl.appendChild(body);
       if (options.performance) clientRequestPerformance.textRendered(options.performance, body);
+      if (normalizedId) addRetractButton(liveEl, normalizedId);
     }
     liveEl.classList.remove("msg-live");
     liveEl = null;
@@ -1366,6 +1481,7 @@ export function initChat({
     reconcileSentMessage,
     reconcileResourceMessage,
     markResourceMessagesConsumed,
+    markMessageRetracted,
     send,
     unlockAudioOnFirstGesture,
   };

@@ -943,4 +943,22 @@ export default Object.freeze({
   "format.updateCurrent": "已是最新版本 {version}",
   "format.updateFailed": "更新失败：{error}",
   "format.downloadFailed": "下载失败：{error}",
+
+  "drafts.title": "待确认草稿",
+  "drafts.hint": "以下消息尚未发送；只有你点击确认后，才会走现有投递链路发出。",
+  "drafts.recipient": "收件人：{target}",
+  "drafts.channel": "渠道：{channel}",
+  "drafts.autoChannel": "自动",
+  "drafts.confirm": "确认发送",
+  "drafts.cancel": "取消",
+  "drafts.working": "处理中…",
+  "drafts.loadFailed": "加载待确认草稿失败：{error}",
+  "drafts.confirmFailed": "确认失败：{error}",
+  "drafts.cancelFailed": "取消失败：{error}",
+
+  "chat.retract": "撤回",
+  "chat.retracting": "撤回中…",
+  "chat.retracted": "已撤回",
+  "chat.retractedLocalOnly": "已本地撤回（外部平台未撤回）",
+  "chat.retractFailed": "撤回失败：{error}",
 });
